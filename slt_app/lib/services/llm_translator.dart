@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+/// LLM Translator service supporting Mistral AI API & local OpenAI-compatible endpoints (e.g. Ollama).
 class LLMTranslator {
   final String apiKey;
   final String endpoint;
@@ -19,8 +20,8 @@ class LLMTranslator {
 
   LLMTranslator({
     this.apiKey = '',
-    this.endpoint = 'https://api.anthropic.com/v1/messages',
-    this.model = 'claude-3-5-haiku-20241022',
+    this.endpoint = 'https://api.mistral.ai/v1/chat/completions',
+    this.model = 'mistral-small-latest',
   });
 
   Future<String> translateGlossToEnglish(List<String> glossSequence) async {
@@ -35,18 +36,26 @@ class LLMTranslator {
 
     for (int attempt = 0; attempt < maxRetries; attempt++) {
       try {
+        final Map<String, String> headers = {
+          'Content-Type': 'application/json',
+        };
+
+        if (apiKey.isNotEmpty) {
+          headers['Authorization'] = 'Bearer $apiKey';
+        }
+
         final response = await http.post(
           Uri.parse(endpoint),
-          headers: {
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-            'content-type': 'application/json',
-          },
+          headers: headers,
           body: json.encode({
             'model': model,
             'max_tokens': 100,
-            'system': systemPrompt,
+            'temperature': 0.2,
             'messages': [
+              {
+                'role': 'system',
+                'content': systemPrompt,
+              },
               {
                 'role': 'user',
                 'content': 'Gloss: ${glossSequence.join(" ")}',
@@ -57,13 +66,16 @@ class LLMTranslator {
 
         if (response.statusCode == 200) {
           final Map<String, dynamic> data = json.decode(response.body);
-          if (data.containsKey('content') && (data['content'] as List).isNotEmpty) {
-            return data['content'][0]['text'].toString().trim();
+          if (data.containsKey('choices') && (data['choices'] as List).isNotEmpty) {
+            final choice = data['choices'][0];
+            if (choice.containsKey('message') && choice['message'].containsKey('content')) {
+              return choice['message']['content'].toString().trim();
+            }
           }
         }
       } catch (e) {
         if (attempt == maxRetries - 1) {
-          print('[LLMTranslator] Anthropic request failed after retries: $e');
+          print('[LLMTranslator] Mistral request failed after retries: $e');
         } else {
           await Future.delayed(delay);
           delay *= 2;
