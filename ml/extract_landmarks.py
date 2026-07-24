@@ -2,6 +2,7 @@
 Extracts 225-dim landmarks per frame, normalizes, saves training tensors.
 Uses shared normalization module.
 """
+from __future__ import annotations
 
 import cv2
 import numpy as np
