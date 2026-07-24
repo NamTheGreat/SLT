@@ -20,7 +20,7 @@ def export_model(
     if not os.path.exists(pt_path):
         raise FileNotFoundError(f"Checkpoint not found at {pt_path}. Run train_classifier.py first.")
 
-    checkpoint = torch.load(pt_path, map_location="cpu")
+    checkpoint = torch.load(pt_path, map_location="cpu", weights_only=False)
     input_dim = checkpoint.get("input_dim", 225)
     hidden_dim = checkpoint.get("hidden_dim", 128)
     n_layers = checkpoint.get("n_layers", 2)
@@ -52,7 +52,7 @@ def export_model(
         dummy_input,
         onnx_path,
         export_params=True,
-        opset_version=14,
+        opset_version=11,
         do_constant_folding=True,
         input_names=["input"],
         output_names=["output"],
@@ -75,6 +75,8 @@ def export_model(
         tf_rep.export_graph(tf_pb_path)
 
         converter = tf.lite.TFLiteConverter.from_saved_model(tf_pb_path)
+        converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS, tf.lite.OpsSet.SELECT_TF_OPS]
+        converter._experimental_lower_tensor_list_ops = False
         tflite_model = converter.convert()
         with open(tflite_path, "wb") as f:
             f.write(tflite_model)
