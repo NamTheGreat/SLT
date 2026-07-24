@@ -26,6 +26,7 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
   bool _isCameraInitialized = false;
   Timer? _loopTimer;
   bool _isProcessing = false;
+  String? _cameraError;
 
   PredictionResult _currentPrediction = PredictionResult(
     label: 'NO_SIGN',
@@ -63,9 +64,16 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
             _isCameraInitialized = true;
           });
         }
+      } else {
+        setState(() {
+          _cameraError = "No cameras detected on this device.";
+        });
       }
     } catch (e) {
       print('[SignInterpreterScreen] Camera init: $e');
+      setState(() {
+        _cameraError = "Error: $e";
+      });
     }
     _loopTimer = Timer.periodic(const Duration(milliseconds: 33), (_) => _onFrameProcessed());
   }
@@ -76,11 +84,11 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
 
     try {
       // Generate synthetic/simulated camera landmark frame for testing
-      final rawFrame = List<double>.generate(225, (i) => 0.1 + (i % 10) * 0.05);
-      final normalizedFrame = LandmarkNormalizer.normalizeFrame(rawFrame);
+      // final rawFrame = List<double>.generate(225, (i) => 0.1 + (i % 10) * 0.05);
+      // final normalizedFrame = LandmarkNormalizer.normalizeFrame(rawFrame);
 
-      _predictor.addFrame(normalizedFrame);
-      _processedFrameCount++;
+      // _predictor.addFrame(normalizedFrame);
+      _processedFrameCount++; // Keep incrementing just to show the loop is running
 
       final prediction = _predictor.predict(threshold: 0.75);
       final event = _assembler.process(prediction.label, prediction.confidence);
@@ -239,9 +247,10 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                                   ),
                                   const SizedBox(height: 12),
                                   Text(
-                                    'Initializing Physical Camera...',
+                                    _cameraError ?? 'Initializing Physical Camera...',
+                                    textAlign: TextAlign.center,
                                     style: GoogleFonts.plusJakartaSans(
-                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      color: _cameraError != null ? Colors.red : Theme.of(context).colorScheme.onSurfaceVariant,
                                       fontSize: 14,
                                     ),
                                   ),
