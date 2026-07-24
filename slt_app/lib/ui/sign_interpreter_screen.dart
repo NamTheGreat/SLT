@@ -125,8 +125,6 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
 
   @override
   void dispose() {
-    _cameraController?.dispose();
-    _loopTimer?.cancel();
     _predictor.dispose();
     super.dispose();
   }

@@ -150,8 +150,12 @@
       height: 480
     });
 
-    camera.start().catch((err) => {
-      statusElement.innerText = "Camera Error: " + err;
+    camera.start().then(() => {
+      statusElement.innerText = "Camera Started, Initializing Model...";
+    }).catch((err) => {
+      statusElement.style.color = "#ff5252";
+      statusElement.innerText = "Camera Error: " + (err.name || err) + " - " + (err.message || "");
+      console.error("Camera error:", err);
     });
   </script>
 </body>
