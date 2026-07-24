@@ -11,7 +11,7 @@ A real-time, cross-platform **Sign Language Interpreter** built with **Flutter**
   - **Hands**: Relative to wrist landmark (index 0) and scaled by maximum palm radius.
   - **Pose**: Relative to hip center (indices 23/24) and scaled by shoulder width (indices 11/12).
 - **State Machine Gloss Assembler**: Dart `GlossAssembler` manages stability repeat counts (`minRepeatFrames = 4`), cooldown periods (`cooldownFrames = 12`), and pause timeouts (`pauseTimeoutMs = 2500`).
-- **Claude 3.5 Haiku English Translator**: Asynchronous translation of gloss sequences to natural English sentences via Anthropic API (`claude-3-5-haiku-20241022`) with exponential backoff retries and offline text formatting fallback.
+- **Mistral AI English Translator**: Asynchronous translation of gloss sequences to natural English sentences via Mistral API (`mistral-small-latest` or local Ollama `mistral`) with exponential backoff retries and offline text formatting fallback.
 
 ---
 
@@ -57,11 +57,24 @@ SLT-Codebase/
 git clone https://github.com/NamTheGreat/SLT.git
 cd SLT
 
-# Install Python dependencies
-pip install torch numpy opencv-python mediapipe scikit-learn tqdm onnx
+# Create and activate virtual environment
+python3.9 -m venv venv
+source venv/bin/activate
 
-# Run end-to-end synthetic training & export test
-python3 ml/test_pipeline.py
+# Install Python dependencies
+pip install torch numpy opencv-python "mediapipe==0.10.14" "tensorflow<2.16" "protobuf<5" scikit-learn onnx==1.15.0 onnx-tf tensorflow-probability==0.23.0
+
+# Fetch a tiny subset of the WLASL dataset (e.g. hello, thank you, water, help, book)
+python ml/fetch_wlasl.py
+
+# Extract normalized landmarks from the downloaded raw videos
+python ml/extract_landmarks.py
+
+# Train the PyTorch SignLSTM classifier
+python ml/train_classifier.py
+
+# Export PyTorch weights to ONNX and TFLite
+python ml/export_tflite.py
 ```
 
 ### 2. Running the Flutter App
