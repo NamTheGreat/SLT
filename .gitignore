@@ -16,10 +16,8 @@ venv/
 ENV/
 
 # Data & Models (Large binaries)
-data/processed/
-data/raw/
-model/*.pt
-model/export/
+data/
+model/
 *.npy
 
 # Flutter / Dart
@@ -47,3 +45,4 @@ node_modules/
 .Trashes
 ehthumbs.db
 Thumbs.db
+venv/
