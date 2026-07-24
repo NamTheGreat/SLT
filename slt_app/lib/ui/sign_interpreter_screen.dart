@@ -1,7 +1,8 @@
-import 'package:camera/camera.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/gloss_event.dart';
 import '../services/landmark_normalizer.dart';
@@ -21,11 +22,8 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
   final GlossAssembler _assembler = GlossAssembler();
   final LLMTranslator _translator = LLMTranslator();
 
-
-  CameraController? _cameraController;
+  late final WebViewController _webViewController;
   bool _isCameraInitialized = false;
-  Timer? _loopTimer;
-  bool _isProcessing = false;
   String? _cameraError;
 
   PredictionResult _currentPrediction = PredictionResult(
@@ -47,74 +45,60 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
 
   Future<void> _initInterpreter() async {
     await _predictor.loadModel();
-    try {
-      final cameras = await availableCameras();
-      if (cameras.isNotEmpty) {
-        _cameraController = CameraController(
-          cameras.firstWhere(
-            (c) => c.lensDirection == CameraLensDirection.front,
-            orElse: () => cameras.first,
-          ),
-          ResolutionPreset.medium,
-          enableAudio: false,
-        );
-        await _cameraController!.initialize();
-        if (mounted) {
-          setState(() {
-            _isCameraInitialized = true;
-          });
-        }
-      } else {
-        setState(() {
-          _cameraError = "No cameras detected on this device.";
-        });
-      }
-    } catch (e) {
-      print('[SignInterpreterScreen] Camera init: $e');
+
+    _webViewController = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..addJavaScriptChannel(
+        'LandmarkChannel',
+        onMessageReceived: (JavaScriptMessage message) {
+          _handleIncomingLandmarks(message.message);
+        },
+      )
+      ..loadFlutterAsset('assets/web/mediapipe_tracker.html');
+
+    if (mounted) {
       setState(() {
-        _cameraError = "Error: $e";
+        _isCameraInitialized = true;
       });
     }
-    _loopTimer = Timer.periodic(const Duration(milliseconds: 33), (_) => _onFrameProcessed());
   }
 
-  void _onFrameProcessed() async {
-    if (_isProcessing) return;
-    _isProcessing = true;
-
+  void _handleIncomingLandmarks(String jsonString) async {
     try {
-      // Generate synthetic/simulated camera landmark frame for testing
-      // final rawFrame = List<double>.generate(225, (i) => 0.1 + (i % 10) * 0.05);
-      // final normalizedFrame = LandmarkNormalizer.normalizeFrame(rawFrame);
+      final List<dynamic> parsed = jsonDecode(jsonString);
+      final rawFrame = parsed.map((e) => (e as num).toDouble()).toList();
 
-      // _predictor.addFrame(normalizedFrame);
-      _processedFrameCount++; // Keep incrementing just to show the loop is running
+      if (rawFrame.length == 225) {
+        final normalizedFrame = LandmarkNormalizer.normalizeFrame(rawFrame);
+        _predictor.addFrame(normalizedFrame);
+        _processedFrameCount++;
 
-      final prediction = _predictor.predict(threshold: 0.75);
-      final event = _assembler.process(prediction.label, prediction.confidence);
+        final prediction = _predictor.predict(threshold: 0.75);
+        final event = _assembler.process(prediction.label, prediction.confidence);
 
-      if (mounted) {
-        setState(() {
-          _currentPrediction = prediction;
-          _isSigning = prediction.label != 'NO_SIGN';
-
-          if (event.eventType == EventType.signCommitted) {
-            _glossBuffer = event.buffer ?? [];
-          }
-        });
-      }
-
-      if (event.eventType == EventType.sentenceReady && event.gloss != null) {
-        final english = await _translator.translateGlossToEnglish(event.gloss!);
         if (mounted) {
           setState(() {
-            _translatedSentence = english;
-            _glossBuffer = [];
+            _currentPrediction = prediction;
+            _isSigning = prediction.label != 'NO_SIGN';
+
+            if (event.eventType == EventType.signCommitted) {
+              _glossBuffer = event.buffer ?? [];
+            }
           });
         }
+
+        if (event.eventType == EventType.sentenceReady && event.gloss != null) {
+          final english = await _translator.translateGlossToEnglish(event.gloss!);
+          if (mounted) {
+            setState(() {
+              _translatedSentence = english;
+              _glossBuffer = [];
+            });
+          }
+        }
       }
-    } finally {
-      _isProcessing = false;
+    } catch (e) {
+      print('[SignInterpreterScreen] Landmark parsing error: $e');
     }
   }
 
@@ -229,11 +213,11 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                   ),
                   child: Stack(
                     children: [
-                      _isCameraInitialized && _cameraController != null
+                      _isCameraInitialized
                           ? Positioned.fill(
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(16),
-                                child: CameraPreview(_cameraController!),
+                                child: WebViewWidget(controller: _webViewController),
                               ),
                             )
                           : Center(
