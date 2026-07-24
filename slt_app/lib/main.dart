@@ -16,12 +16,18 @@ class SignLangApp extends StatelessWidget {
     return MaterialApp(
       title: 'Sign Language Interpreter',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.dark,
-      darkTheme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0F172A),
-        primaryColor: const Color(0xFF10B981),
-        fontFamily: GoogleFonts.inter().fontFamily,
+      themeMode: ThemeMode.light,
+      theme: ThemeData(
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF8F9FF),
+        primaryColor: const Color(0xFF004AC6),
+        colorScheme: const ColorScheme.light(
+          primary: Color(0xFF004AC6),
+          primaryContainer: Color(0xFF2563EB),
+          secondary: Color(0xFF855300),
+          surface: Color(0xFFF8F9FF),
+        ),
+        fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
         useMaterial3: true,
       ),
       home: const SignInterpreterScreen(),

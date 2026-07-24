@@ -1,3 +1,4 @@
+import 'package:camera/camera.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -20,6 +21,9 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
   final GlossAssembler _assembler = GlossAssembler();
   final LLMTranslator _translator = LLMTranslator();
 
+
+  CameraController? _cameraController;
+  bool _isCameraInitialized = false;
   Timer? _loopTimer;
   bool _isProcessing = false;
 
@@ -42,7 +46,27 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
 
   Future<void> _initInterpreter() async {
     await _predictor.loadModel();
-    // Start real-time 30 FPS processing loop
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isNotEmpty) {
+        _cameraController = CameraController(
+          cameras.firstWhere(
+            (c) => c.lensDirection == CameraLensDirection.front,
+            orElse: () => cameras.first,
+          ),
+          ResolutionPreset.medium,
+          enableAudio: false,
+        );
+        await _cameraController!.initialize();
+        if (mounted) {
+          setState(() {
+            _isCameraInitialized = true;
+          });
+        }
+      }
+    } catch (e) {
+      print('[SignInterpreterScreen] Camera init: $e');
+    }
     _loopTimer = Timer.periodic(const Duration(milliseconds: 33), (_) => _onFrameProcessed());
   }
 
@@ -109,6 +133,7 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
 
   @override
   void dispose() {
+    _cameraController?.dispose();
     _loopTimer?.cancel();
     _predictor.dispose();
     super.dispose();
@@ -119,9 +144,9 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A), // Dark slate
+      
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E293B),
+        
         elevation: 0,
         title: Row(
           children: [
@@ -129,10 +154,10 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
             const SizedBox(width: 10),
             Text(
               'SignLang Interpreter',
-              style: GoogleFonts.outfit(
+              style: GoogleFonts.plusJakartaSans(
                 fontWeight: FontWeight.bold,
                 fontSize: 20,
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
           ],
@@ -142,9 +167,9 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFF10B981).withOpacity(0.15),
+              color: Theme.of(context).colorScheme.primary.withOpacity(0.15),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF10B981)),
+              border: Border.all(color: Theme.of(context).colorScheme.primary),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -160,10 +185,10 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                 const SizedBox(width: 6),
                 Text(
                   'On-Device Active',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: const Color(0xFF10B981),
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
               ],
@@ -183,9 +208,9 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                 Container(
                   height: 340,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF334155), width: 1.5),
+                    border: Border.all(color: Theme.of(context).colorScheme.outline, width: 1.5),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withOpacity(0.3),
@@ -196,35 +221,41 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                   ),
                   child: Stack(
                     children: [
-                      // Camera Grid / Visualizer Placeholder
-                      Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.videocam_rounded,
-                              size: 56,
-                              color: Colors.white.withOpacity(0.2),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Camera Stream Active (30 FPS)',
-                              style: GoogleFonts.inter(
-                                color: Colors.white54,
-                                fontSize: 14,
+                      _isCameraInitialized && _cameraController != null
+                          ? Positioned.fill(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: CameraPreview(_cameraController!),
+                              ),
+                            )
+                          : Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.videocam_rounded,
+                                    size: 56,
+                                    color: Theme.of(context).colorScheme.onSurface.withOpacity(0.2),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'Initializing Physical Camera...',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Frames Processed: $_processedFrameCount',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Frames Processed: $_processedFrameCount',
-                              style: GoogleFonts.inter(
-                                color: const Color(0xFF64748B),
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
 
                       // Overlay Badge: Signing Status
                       Positioned(
@@ -234,7 +265,7 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                           duration: const Duration(milliseconds: 200),
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
-                            color: _isSigning ? const Color(0xFF3B82F6) : const Color(0xFF334155),
+                            color: _isSigning ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.outline,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
@@ -242,15 +273,15 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                               Icon(
                                 _isSigning ? Icons.front_hand_rounded : Icons.pause_circle_filled_rounded,
                                 size: 14,
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                               const SizedBox(width: 6),
                               Text(
                                 _isSigning ? 'Signing Detected' : 'Standby',
-                                style: GoogleFonts.inter(
+                                style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                             ],
@@ -272,10 +303,10 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                         icon: const Icon(Icons.check_circle_rounded, color: Colors.white),
                         label: Text(
                           'Done Signing',
-                          style: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 15),
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 15),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
+                          backgroundColor: Theme.of(context).colorScheme.primary,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -290,7 +321,7 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                         icon: const Icon(Icons.refresh_rounded, color: Colors.white),
                         label: Text(
                           'Reset',
-                          style: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
                         ),
                         style: OutlinedButton.styleFrom(
                           side: const BorderSide(color: Color(0xFF475569)),
@@ -310,20 +341,20 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF334155)),
+                    border: Border.all(color: Theme.of(context).colorScheme.outline),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'CURRENT PREDICTION',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.plusJakartaSans(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1.2,
-                          color: const Color(0xFF94A3B8),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -332,20 +363,20 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                         children: [
                           Text(
                             _currentPrediction.label,
-                            style: GoogleFonts.outfit(
+                            style: GoogleFonts.plusJakartaSans(
                               fontSize: 32,
                               fontWeight: FontWeight.w800,
                               color: _currentPrediction.label == 'NO_SIGN'
-                                  ? const Color(0xFF64748B)
-                                  : const Color(0xFF10B981),
+                                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                                  : Theme.of(context).colorScheme.primary,
                             ),
                           ),
                           Text(
                             '${(_currentPrediction.confidence * 100).toStringAsFixed(1)}%',
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.plusJakartaSans(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
-                              color: const Color(0xFF94A3B8),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -358,9 +389,9 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                           children: _currentPrediction.topKProbs.entries.map((entry) {
                             return Text(
                               '${entry.key}: ${(entry.value * 100).toStringAsFixed(1)}%',
-                              style: GoogleFonts.inter(
+                              style: GoogleFonts.plusJakartaSans(
                                 fontSize: 12,
-                                color: const Color(0xFF64748B),
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                               ),
                             );
                           }).toList(),
@@ -375,20 +406,20 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
+                      color: Theme.of(context).colorScheme.surface,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF334155)),
+                      border: Border.all(color: Theme.of(context).colorScheme.outline),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'GLOSS BUFFER',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1.2,
-                            color: const Color(0xFF94A3B8),
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -399,15 +430,15 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                             return Container(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF334155),
+                                color: Theme.of(context).colorScheme.outline,
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
                                 sign,
-                                style: GoogleFonts.inter(
+                                style: GoogleFonts.plusJakartaSans(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
-                                  color: const Color(0xFFA78BFA),
+                                  color: Theme.of(context).colorScheme.onPrimaryContainer,
                                 ),
                               ),
                             );
@@ -423,29 +454,29 @@ class _SignInterpreterScreenState extends State<SignInterpreterScreen> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF064E3B),
+                      color: Theme.of(context).colorScheme.surfaceVariant,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF10B981)),
+                      border: Border.all(color: Theme.of(context).colorScheme.primary),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'ENGLISH TRANSLATION',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1.2,
-                            color: const Color(0xFF6EE7B7),
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           _translatedSentence,
-                          style: GoogleFonts.outfit(
+                          style: GoogleFonts.plusJakartaSans(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
-                            color: const Color(0xFF10B981),
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                       ],
