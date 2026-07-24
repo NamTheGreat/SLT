@@ -123,12 +123,17 @@ def train(data_dir="data/processed", model_dir="model"):
         pickle.dump(le, f)
 
     # Stratified split: 70/15/15
-    X_temp, X_test, y_temp, y_test = train_test_split(
-        X, y_enc, test_size=0.15, random_state=42, stratify=y_enc
-    )
-    X_train, X_val, y_train, y_val = train_test_split(
-        X_temp, y_temp, test_size=0.176, random_state=42, stratify=y_temp
-    )
+    if len(y_enc) < 10:
+        X_train, y_train = X, y_enc
+        X_val, y_val = X, y_enc
+        X_test, y_test = X, y_enc
+    else:
+        X_temp, X_test, y_temp, y_test = train_test_split(
+            X, y_enc, test_size=0.15, random_state=42, stratify=y_enc
+        )
+        X_train, X_val, y_train, y_val = train_test_split(
+            X_temp, y_temp, test_size=0.176, random_state=42, stratify=y_temp
+        )
 
     # Class weights for imbalanced data
     class_weights = compute_class_weight('balanced', classes=np.unique(y_train), y=y_train)
@@ -216,7 +221,7 @@ def train(data_dir="data/processed", model_dir="model"):
             break
 
     # ---- Test ----
-    model.load_state_dict(torch.load(model_save_path, map_location=DEVICE)['model_state_dict'])
+    model.load_state_dict(torch.load(model_save_path, map_location=DEVICE, weights_only=False)['model_state_dict'])
     model.eval()
     test_correct, test_total = 0, 0
     with torch.no_grad():
